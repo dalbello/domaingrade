@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Domain Health Check Tool | DomainGrade{% endblock %}
+{% block meta_description %}Free domain health checker with A-F grade for DNS, SSL expiry, email auth, security headers, and speed.{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 py-16">
+    <div class="text-center mb-12">
+        <h1 class="text-4xl md:text-5xl font-bold text-gray-900 mb-4">Domain Health Check with Instant A–F Grade</h1>
+        <p class="text-xl text-gray-600 max-w-2xl mx-auto">Scan any domain in seconds. Get one report covering DNS setup, SSL expiry, SPF/DMARC, security headers, and speed.</p>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-lg p-8 mb-12">
+        <form id="main-form" method="post">
+            {% csrf_token %}
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Domain or URL</label>
+                <input name="domain" required placeholder="example.com"
+                    class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"/>
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 text-white py-3 px-6 rounded-lg font-semibold text-lg hover:bg-emerald-700 transition">Run Domain Report</button>
+        </form>
+    </div>
+
+    <div id="results" class="hidden bg-white rounded-2xl shadow-lg p-8 mb-12"></div>
+
+    <div class="grid md:grid-cols-3 gap-8 mb-16">
+        <div class="text-center p-6">
+            <div class="text-4xl mb-3">🔎</div>
+            <h3 class="font-semibold text-lg mb-2">All Key Checks in One Place</h3>
+            <p class="text-gray-600">Stop jumping across 5 different tools for DNS, SSL, headers, and email auth checks.</p>
+        </div>
+        <div class="text-center p-6">
+            <div class="text-4xl mb-3">📊</div>
+            <h3 class="font-semibold text-lg mb-2">Shareable Letter Grade</h3>
+            <p class="text-gray-600">Get a clean A–F score you can share with clients, teams, or stakeholders.</p>
+        </div>
+        <div class="text-center p-6">
+            <div class="text-4xl mb-3">⚡</div>
+            <h3 class="font-semibold text-lg mb-2">Fast Technical Insight</h3>
+            <p class="text-gray-600">Actionable signals in seconds: SSL expiry risk, missing headers, and email auth gaps.</p>
+        </div>
+    </div>
+
+    <div class="mb-16">
+        <h2 class="text-3xl font-bold text-center text-gray-900 mb-8">Frequently Asked Questions</h2>
+        <div class="space-y-4">
+            <details class="bg-white rounded-lg shadow p-4"><summary class="font-semibold cursor-pointer">What does DomainGrade check?</summary><p class="mt-2 text-gray-600">DNS records, SSL certificate validity, SPF/DMARC/DKIM signals, security headers, and response speed.</p></details>
+            <details class="bg-white rounded-lg shadow p-4"><summary class="font-semibold cursor-pointer">Is DomainGrade free?</summary><p class="mt-2 text-gray-600">Yes. Core scan and score are free to use.</p></details>
+            <details class="bg-white rounded-lg shadow p-4"><summary class="font-semibold cursor-pointer">Can I scan client websites?</summary><p class="mt-2 text-gray-600">Yes. Enter any public domain or URL and get a report card instantly.</p></details>
+        </div>
+    </div>
+</div>
+
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+        {"@type":"Question","name":"What does DomainGrade check?","acceptedAnswer":{"@type":"Answer","text":"DNS records, SSL certificate validity, SPF/DMARC/DKIM signals, security headers, and response speed."}},
+        {"@type":"Question","name":"Is DomainGrade free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Core scan and score are free to use."}},
+        {"@type":"Question","name":"Can I scan client websites?","acceptedAnswer":{"@type":"Answer","text":"Yes. Enter any public domain or URL and get a report card instantly."}}
+    ]
+}
+</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const form = document.getElementById('main-form');
+const results = document.getElementById('results');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  results.classList.remove('hidden');
+  results.innerHTML = '<p class="text-gray-600">Running checks...</p>';
+
+  const formData = new FormData(form);
+  const res = await fetch('/process/', { method: 'POST', body: formData });
+  const data = await res.json();
+
+  if (data.status !== 'ok') {
+    results.innerHTML = `<p class="text-red-600 font-semibold">${data.message || 'Scan failed'}</p>`;
+    return;
+  }
+
+  const badgeClass = data.overall.score >= 90 ? 'bg-green-100 text-green-800' : data.overall.score >= 75 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800';
+  const tech = (data.http.tech_stack || []).join(', ') || 'Not detected';
+
+  results.innerHTML = `
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h2 class="text-2xl font-bold text-gray-900">${data.domain}</h2>
+        <p class="text-gray-600">Overall domain health score</p>
+      </div>
+      <div class="text-right">
+        <span class="inline-flex px-4 py-2 rounded-full font-bold text-2xl ${badgeClass}">${data.overall.grade}</span>
+        <p class="text-sm text-gray-600 mt-1">${data.overall.score}/100</p>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4 text-sm">
+      <div class="p-4 bg-gray-50 rounded-lg"><strong>DNS</strong><br>${data.components.dns}/100</div>
+      <div class="p-4 bg-gray-50 rounded-lg"><strong>Email Auth (SPF/DMARC/DKIM)</strong><br>${data.components.email_auth}/100</div>
+      <div class="p-4 bg-gray-50 rounded-lg"><strong>SSL</strong><br>${data.components.ssl}/100 — ${data.ssl.days_left} days left</div>
+      <div class="p-4 bg-gray-50 rounded-lg"><strong>Security Headers</strong><br>${data.components.security_headers}/100</div>
+      <div class="p-4 bg-gray-50 rounded-lg md:col-span-2"><strong>Speed (TTFB)</strong><br>${data.http.speed.ttfb_ms}ms (${data.components.speed}/100)</div>
+      <div class="p-4 bg-gray-50 rounded-lg md:col-span-2"><strong>Detected stack</strong><br>${tech}</div>
+    </div>
+  `;
+});
+</script>
+{% endblock %}
